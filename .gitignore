@@ -1,0 +1,12 @@
+# 브라우저 자동화 도구 산출물
+.playwright-mcp/
+# Python / Node 부산물
+__pycache__/
+*.pyc
+node_modules/
+# OS
+Thumbs.db
+.DS_Store
+
+# 명세 원본 PDF는 로컬 전용 (저장소에 올리지 않음)
+*.pdf

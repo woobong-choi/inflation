@@ -1,0 +1,13 @@
+{
+  "name": "inflation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "INFLATION — 경제사 기반 전략 오토배틀러 (규칙 엔진·AI·테스트)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "test:e2e": "python build.py && python -m unittest discover -s tests/e2e -v",
+    "check": "node --check src/engine/index.js",
+    "sim": "node tools/sim.js"
+  }
+}

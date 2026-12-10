@@ -15,18 +15,20 @@ export function companyCard(catalog, unit, { size = 'md', price = null, onClick,
   const base = c.power * (u.golden ? 2 : 1);
   const value = base + (u.growth ?? 0);
   const cls = ['card', `card-${size}`, `sector-${c.sector}`, u.golden ? 'golden' : '', selected ? 'selected' : '', extraClass].filter(Boolean).join(' ');
+  // 구성: 일러스트 창(경쟁력 인장·시대 표식 겹침) → 이름 띠 → 계열 → 효과 → 가격. catalog.assets는 main.js가 붙인다.
   const body = [
-    // 증권의 비네트처럼 도안을 흐리게 깐다 (작은 카드는 생략). catalog.assets는 main.js가 붙인다.
-    size === 'xs' ? null : art(catalog.assets, 'companies', c.id, { cls: 'card-art', glyph: sec.glyph }),
-    h('div', { class: 'card-head' },
-      h('span', { class: 'card-era' }, `ERA ${ROMAN[c.era - 1]}`),
-      h('span', { class: 'card-sector', title: sec.name }, h('span', { class: 'glyph', 'aria-hidden': 'true' }, sec.glyph), size === 'lg' ? sec.name : (sec.short ?? sec.name))),
+    h('div', { class: 'card-window' },
+      art(catalog.assets, 'companies', c.id, { cls: 'card-art', glyph: sec.glyph }),
+      h('div', { class: 'card-seal', title: '현재 경쟁력 (기본 + 영구 성장)' },
+        h('b', null, value),
+        size !== 'lg' ? null : u.growth ? h('small', null, `기본 ${base}·성장 +${u.growth}`) : h('small', null, u.golden ? '황금' : '경쟁력')),
+      u.growth && size !== 'lg' ? h('span', { class: 'card-growth', title: `기본 ${base} · 영구 성장 +${u.growth}` }, `+${u.growth}`) : null,
+      h('span', { class: 'card-era' }, `ERA ${ROMAN[c.era - 1]}`)),
     h('div', { class: 'card-name' }, c.name),
-    h('div', { class: 'card-seal', title: '현재 경쟁력 (기본 + 영구 성장)' },
-      h('b', null, value),
-      size === 'xs' ? null : u.growth ? h('small', null, `기본 ${base} · 성장 +${u.growth}`) : h('small', null, u.golden ? '황금' : '기본')),
+    h('div', { class: 'card-head' },
+      h('span', { class: 'card-sector', title: sec.name }, h('span', { class: 'glyph', 'aria-hidden': 'true' }, sec.glyph), size === 'lg' ? sec.name : (sec.short ?? sec.name))),
     h('p', { class: 'card-effect' }, u.golden ? c.golden : c.effect),
-    price !== null ? h('div', { class: 'card-price' }, `인수 ${price}G`) : null,
+    price !== null ? h('div', { class: 'card-price' }, h('i', { class: 'coin', 'aria-hidden': 'true' }), `인수 ${price}G`) : null,
   ];
   if (onClick) {
     return h('button', { class: cls, onClick, 'aria-pressed': selected ? 'true' : null, disabled: disabled || null, title: title ?? `${c.name}: ${u.golden ? c.golden : c.effect}` }, body);
@@ -39,9 +41,12 @@ export function rewardCard(catalog, cand, { onClick, selected = false } = {}) {
   const r = list.find((x) => x.id === cand.id);
   const kind = cand.kind === 'order' ? '일회성 주문' : '영구 강화';
   return h(onClick ? 'button' : 'div', { class: `card card-lg reward kind-${cand.kind} ${selected ? 'selected' : ''}`, onClick: onClick ?? null },
-    h('div', { class: 'card-head' }, h('span', { class: 'card-era' }, `ERA ${ROMAN[r.era - 1]}`), h('span', { class: 'card-sector' }, kind)),
+    h('div', { class: 'card-window' },
+      art(catalog.assets, 'rewards', r.id, { cls: 'card-art reward-art', glyph: cand.kind === 'order' ? '✦' : '◎' }),
+      h('span', { class: 'card-kind-badge', 'aria-hidden': 'true' }, cand.kind === 'order' ? '✦' : '∞'),
+      h('span', { class: 'card-era' }, `ERA ${ROMAN[r.era - 1]}`)),
     h('div', { class: 'card-name' }, r.name),
-    art(catalog.assets, 'rewards', r.id, { cls: 'reward-art', glyph: cand.kind === 'order' ? '✦' : '◎' }),
+    h('div', { class: 'card-head' }, h('span', { class: 'card-sector' }, kind)),
     h('p', { class: 'card-effect big' }, r.effect),
     h('p', { class: 'card-story' }, r.story));
 }

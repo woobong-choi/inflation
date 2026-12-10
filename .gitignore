@@ -10,3 +10,6 @@ Thumbs.db
 
 # 명세 원본 PDF는 로컬 전용 (저장소에 올리지 않음)
 *.pdf
+
+# 사용자 제공 원화 원본 (약 30MB). 게임은 tools/gen_assets.py가 압축한 assets/*.webp를 쓴다
+image/

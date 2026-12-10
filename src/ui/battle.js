@@ -38,18 +38,41 @@ function topBar(app, v) {
   const opp = v.opponent;
   const oppChar = app.catalog.characters.find((c) => c.id === opp.character);
   const local = app.session.mode === 'local';
+  const fx = vitalsChange(app, v);
   return h('header', { class: 'topbar' },
+    h('div', { class: 'hud-me' },
+      v.me.character ? portrait(app, v.me.character, v.me.era, 'sm') : null,
+      h('div', { class: 'vitals' },
+        local ? h('span', { class: 'who' }, `플레이어 ${v.pid + 1}`) : null,
+        // 증감 숫자는 CSS 의사 요소(data-delta)로만 그려 텍스트(화면 낭독·검사)에 섞이지 않게 한다
+        h('span', { class: `life ${fx.life ?? ''}`, title: '생존 자산', 'data-delta': fx.lifeDelta ? signed(fx.lifeDelta) : null }, h('i', { class: 'ico heart', 'aria-hidden': 'true' }), '생존 ', h('b', null, v.me.life)),
+        h('span', { class: `gold ${fx.gold ?? ''}`, title: '투자 자금', 'data-delta': fx.goldDelta ? signed(fx.goldDelta) : null }, h('i', { class: 'ico coin', 'aria-hidden': 'true' }), '자금 ', h('b', null, `${v.me.gold}G`)))),
     h('div', { class: 'round' }, h('b', null, `R${v.round}`), h('span', null, `ERA ${ROMAN[v.me.era - 1]} ${era.name}`)),
-    h('div', { class: 'vitals' },
-      local ? h('span', { class: 'who' }, `플레이어 ${v.pid + 1}`) : null,
-      h('span', { class: 'life', title: '생존 자산' }, '생존 ', h('b', null, v.me.life)),
-      h('span', { class: 'gold', title: '투자 자금' }, '자금 ', h('b', null, `${v.me.gold}G`))),
     h('div', { class: 'opp-summary' },
-      h('span', null, `상대 ${oppChar ? oppChar.name : ''}`),
-      opp.lastResolved ? h('span', null, `직전 생존 ${opp.lastResolved.life} · ERA ${ROMAN[opp.lastResolved.era - 1]}`) : h('span', { class: 'muted' }, '첫 결산 전')),
+      h('div', { class: 'opp-text' },
+        h('span', null, `상대 ${oppChar ? oppChar.name : ''}`),
+        opp.lastResolved ? h('span', null, `직전 생존 ${opp.lastResolved.life} · ERA ${ROMAN[opp.lastResolved.era - 1]}`) : h('span', { class: 'muted' }, '첫 결산 전')),
+      oppChar ? portrait(app, oppChar.id, opp.lastResolved?.era ?? 1, 'sm') : null),
     h('div', { class: 'top-actions' },
       h('button', { class: 'btn ghost small', 'aria-pressed': app.settings.get('muted') ? 'true' : 'false', onClick: () => { app.settings.set('muted', !app.settings.get('muted')); app.render(); } }, app.settings.get('muted') ? '소리 켜기' : '소리 끄기'),
       h('button', { class: 'btn ghost small', onClick: () => { if (confirm('경기를 끝내고 타이틀로 돌아갈까요? 진행 중인 경기는 저장되지 않습니다.')) app.toTitle(); } }, '타이틀로')));
+}
+
+/** 연출 전용: 지난번 이 플레이어 화면에서 본 생존·자금과 비교해 한 번만 증감 표시 (상태와 무관, 플레이어별 기억) */
+function vitalsChange(app, v) {
+  const seen = (app.seenVitals ??= {});
+  // 결산·시대 전환 연출이 위에 떠 있는 동안은 비교하지 않는다 (뒤에서 재생돼 보이지 않으므로 닫힌 뒤에 보여 준다)
+  if (app.ui.overlay) return {};
+  const prev = seen[v.pid];
+  seen[v.pid] = { life: v.me.life, gold: v.me.gold, round: v.round };
+  if (!prev) return {};
+  const lifeDelta = v.me.life - prev.life;
+  const goldDelta = v.me.gold - prev.gold;
+  return {
+    life: lifeDelta < 0 ? 'fx-down' : lifeDelta > 0 ? 'fx-up' : '',
+    gold: goldDelta < 0 ? 'fx-down' : goldDelta > 0 ? 'fx-up' : '',
+    lifeDelta, goldDelta,
+  };
 }
 
 function opponentRow(app, v) {
@@ -126,6 +149,12 @@ function gauge(app, v) {
       h('span', { class: 'gauge-key muted' }, h('i', { class: 'key-marker', 'aria-hidden': 'true' }), ' 내가 아는 값 ', h('i', { class: 'key-band', 'aria-hidden': 'true' }), ' 가능한 범위')));
 }
 
+/** 구매·합성 직후 한 번만 붙는 등장 연출 클래스 */
+function freshCls(app, u) {
+  if (u.uid !== app.ui.fresh) return '';
+  return app.ui.freshKind === 'merge' ? 'fresh fresh-merge' : 'fresh';
+}
+
 function slotClick(app, v, zone, idx) {
   return () => {
     const me = v.me;
@@ -158,7 +187,7 @@ function fieldRow(app, v) {
         const isSel = sel?.zone === 'field' && sel.idx === i;
         const onClick = slotClick(app, v, 'field', i);
         return h('div', { class: 'market' },
-          u ? companyCard(app.catalog, u, { onClick, selected: isSel, extraClass: [app.ui.targeting !== null ? 'targetable' : '', u.uid === app.ui.fresh ? 'fresh' : ''].join(' ').trim() })
+          u ? companyCard(app.catalog, u, { onClick, selected: isSel, extraClass: [app.ui.targeting !== null ? 'targetable' : '', freshCls(app, u)].join(' ').trim() })
             : emptySlot(m, { onClick, hint: sel ? '여기로 이동' : '빈 칸' }),
           h('span', { class: 'market-label' }, m));
       })));
@@ -172,7 +201,7 @@ function benchRow(app, v) {
       v.me.bench.map((u, i) => {
         const onClick = slotClick(app, v, 'bench', i);
         const isSel = sel?.zone === 'bench' && sel.idx === i;
-        return u ? companyCard(app.catalog, u, { size: 'sm', onClick, selected: isSel, extraClass: u.uid === app.ui.fresh ? 'fresh' : '' }) : emptySlot(`예비 ${i + 1}`, { size: 'sm', onClick, hint: sel ? '여기로 이동' : '' });
+        return u ? companyCard(app.catalog, u, { size: 'sm', onClick, selected: isSel, extraClass: freshCls(app, u) }) : emptySlot(`예비 ${i + 1}`, { size: 'sm', onClick, hint: sel ? '여기로 이동' : '' });
       })));
 }
 
@@ -185,7 +214,7 @@ function shopRow(app, v) {
     h('div', { class: 'row-label' },
       h('b', null, '인수 시장'),
       h('small', null, me.frozen ? '동결됨: 다음 라운드에 그대로 유지' : me.counters.refillUsed ? '자동 보충 사용함' : '첫 구매 후 빈 칸 1장 무료 보충')),
-    h('div', { class: `slots shop ${me.frozen ? 'frozen' : ''}` },
+    h('div', { class: `slots shop ${me.frozen ? 'frozen' : ''} ${app.ui.shopFx ? 'shop-fx' : ''}` },
       me.shop.map((cid, i) => {
         if (!cid) return emptySlot('빈 칸', { size: 'sm' });
         const why = s.why({ type: 'buy', slot: i });

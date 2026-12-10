@@ -35,9 +35,17 @@ test('FR-42: 최소 수량 — 캐릭터 12·기업 24·보상 32·시대 배경
   assert.ok(Object.keys(manifest.eras).length >= 4);
 });
 
-test('FR-42/45: 그림은 외부 참조 없는 SVG이고 글자를 담지 않음 (카드 텍스트와 원화 분리)', () => {
-  for (const kind of ['characters', 'companies', 'rewards', 'eras']) {
-    for (const rel of Object.values(manifest[kind])) {
+test('FR-42/45: 일러스트는 로컬 WebP(크기 상한), 엠블럼은 외부 참조 없는 SVG — 카드 텍스트와 원화 분리', () => {
+  // 원화(사용자 제공)에 글자가 없는지는 tools/gen_assets.py RASTER 표의 원본을 눈으로 확인했다(evidence 참고).
+  for (const kind of ['characters', 'companies', 'rewards', 'eras', 'branding']) {
+    for (const rel of Object.values(manifest[kind] ?? {})) {
+      if (rel.endsWith('.webp')) {
+        const buf = readFileSync(new URL(rel, root));
+        assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF', rel);
+        assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP', rel);
+        assert.ok(buf.length < 120 * 1024, `${rel}: 단일 HTML 인라인용 크기 상한 120KiB 초과 (${buf.length})`);
+        continue;
+      }
       const svg = read(rel);
       assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="[\d .]+"/, rel);
       assert.ok(svg.trimEnd().endsWith('</svg>'), rel);

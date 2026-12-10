@@ -45,6 +45,7 @@ function createApp(catalog, root, assets = { art: {}, audio: null }) {
   app.go = (screen) => { app.screen = screen; app.render(); };
 
   app.toTitle = () => {
+    app.seenVitals = {}; // 생존·자금 증감 연출 기준 (경기마다 새로)
     const codex = app.ui.codex;
     app.session = null;
     app.tutorial = null;
@@ -54,6 +55,7 @@ function createApp(catalog, root, assets = { art: {}, audio: null }) {
   };
 
   app.startGame = (mode) => {
+    app.seenVitals = {}; // 생존·자금 증감 연출 기준 (경기마다 새로)
     app.tutorial = null;
     app.ui = { ...freshUi(), codex: app.ui.codex };
     // ?seed=값 으로 열면 같은 경기를 재현한다 (E2E·버그 재현용). 없으면 시각 기반.
@@ -63,6 +65,7 @@ function createApp(catalog, root, assets = { art: {}, audio: null }) {
   };
 
   app.startTutorial = (index) => {
+    app.seenVitals = {}; // 생존·자금 증감 연출 기준 (경기마다 새로)
     const t = TUTORIALS[index];
     app.ui = { ...freshUi(), codex: app.ui.codex };
     app.tutorial = { index };
@@ -83,7 +86,10 @@ function createApp(catalog, root, assets = { art: {}, audio: null }) {
       if (cue) app.audio.play(cue);
       if (own.some((e) => e.type === 'merge')) app.ui.rewardPick = null;
       // 구매·합성으로 새로 놓인 카드에 짧은 등장 연출
-      app.ui.fresh = own.filter((e) => e.type === 'buy' || e.type === 'merge').map((e) => e.uid).at(-1) ?? null;
+      const placed = own.filter((e) => e.type === 'buy' || e.type === 'merge').at(-1);
+      app.ui.fresh = placed?.uid ?? null;
+      app.ui.freshKind = placed?.type ?? null; // 'merge'면 황금 합성 연출
+      if (own.some((e) => e.type === 'refresh')) app.ui.shopFx = true; // 상점 카드 넘김 연출
       // FR-41: 발전 직후 첫 칸(새 시대 보장 칸)을 기억하고, 그 카드가 팔리거나 갱신되면 강조를 끈다
       const v = app.session.view();
       const g = app.ui.guaranteed;
@@ -171,6 +177,7 @@ function createApp(catalog, root, assets = { art: {}, audio: null }) {
       el = h('main', { class: 'screen error-screen' }, h('h2', null, '화면을 그리는 중 문제가 생겼습니다'), h('pre', null, String(err?.stack ?? err)), h('button', { class: 'btn', onClick: () => app.toTitle() }, '타이틀로'));
     }
     root.replaceChildren(el);
+    app.ui.shopFx = false;
     app.ui.fresh = null; // 등장 연출은 한 번만 (이후 다시 그리기에서 반복하지 않음)
     const af = root.querySelector('[autofocus]');
     if (af) af.focus();

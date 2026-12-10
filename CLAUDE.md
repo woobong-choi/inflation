@@ -51,9 +51,14 @@ content/catalog.json → src/engine (createEngine) → view(플레이어 뷰) �
   결산(`computeEconomy`)에서 합산한다. 공유 필드에 쓰면 상대 뷰로 새어 나간다(검증에서 실제로 발견된 버그).
 - 행동의 인덱스 인자는 `isIdx()`(정수·범위)로 검사할 것. `>= 0 && < len`만 쓰면 0.5 같은 값이 통과해 카드가 사라진다.
 - 테스트·튜토리얼용 캐릭터 후보 고정은 `createGame({ candidates })` → `state.setup`에 저장되어 기록 재생에 포함된다.
-- 이미지·소리 로딩 실패는 게임 상태에 영향이 없어야 한다. 에셋은 `assets/{characters,companies,rewards,eras,audio}` +
-  `assets/manifest.json`(ID → 파일). SVG는 `python tools/gen_assets.py`로 다시 만들고 손으로 고치지 말 것(결정적 출력).
-  카드·ID를 추가하면 생성기 도안도 추가해야 `tests/assets.test.js`가 통과한다. 그림에 글자 금지(텍스트와 원화 분리).
+- 이미지·소리 로딩 실패는 게임 상태에 영향이 없어야 한다. 에셋은 `assets/{characters,companies,rewards,eras,branding,audio}` +
+  `assets/manifest.json`(ID → 파일). 그림은 사용자 제공 원화(`image/`, 로컬 원본)를 `python tools/gen_assets.py`가 WebP로
+  압축해 만든다(`RASTER` 매핑·`SIZES` 표, Pillow 개발 의존성). 원화가 없으면 기존 WebP 유지, 그것도 없으면 SVG 엠블럼 생성.
+  assets 파일은 손으로 고치지 말 것. 카드·ID를 추가하면 `RASTER`에 원화를 연결하거나 SVG 도안을 추가해야 `tests/assets.test.js`가
+  통과한다(WebP 1장 120KiB 상한). 카드 그림에 글자 금지(텍스트와 원화 분리) — 로고만 예외이며 같은 제목을 HTML 텍스트로도 둔다.
+- 연출(구매·합성·갱신·생존/자금 증감·시대 전환·결산)은 표시 전용 플래그(`app.ui.fresh/freshKind/shopFx`, `app.seenVitals`)로만
+  한 번 재생한다. 호버로 요소 위치를 옮기지 말 것(포인터 경계에서 깜빡임 + Playwright "not stable" 실패가 실제로 났다).
+  증감 숫자처럼 장식 텍스트는 CSS 의사 요소(`data-delta`)로 그려 `innerText`·화면 낭독에 섞지 않는다.
 - UI는 그림을 `catalog.assets`(main.js가 붙이는 **열거 불가** 속성)로 찾는다. 엔진은 이 속성을 쓰지 않으며, 열거 가능하게
   바꾸면 기록·직렬화에 섞일 수 있다. 그림은 `assets.js`의 `art()`로만 만들 것(실패 시 `.art-missing` 대체).
 - UI: `session.js`의 `Session`이 엔진·AI·교대(handoff)·연출 큐를 묶는다. 화면은 `session.view()`(플레이어 뷰)만 읽고,
@@ -114,7 +119,7 @@ node tools/sim.js 50 [시드접두사]                 # AI 대 AI 헤드리스 
   정적 서버 필요: `python -m http.server 8765 --bind 127.0.0.1` → http://127.0.0.1:8765/index.html.
 - 브라우저 확인(Playwright MCP): file:// 차단됨 → 위 서버로 연다. 스크린샷은 프로젝트 폴더 또는 `.playwright-mcp/`에만 저장 가능.
   브라우저가 모듈·카탈로그를 캐시하므로 수정 후엔 빌드본을 `?v=N` 쿼리로 다시 열 것. 디버그 훅: `window.__inflation.app`.
-- 에셋 변경 후: `python tools/gen_assets.py && npm test && python build.py`. 빌드본은 그림을 data URI로 인라인한다(약 380 KiB).
+- 에셋 변경 후: `python tools/gen_assets.py && npm test && python build.py`. 빌드본은 그림을 data URI로 인라인한다(약 2.3 MiB).
 - `npm run test:e2e` = 빌드 + `python -m unittest discover -s tests/e2e -v` (Python Playwright 개발 의존성,
   `pip install playwright && python -m playwright install chromium`). 빌드본을 file:// + 오프라인 컨텍스트로 열고 클릭으로 조작.
   Windows 콘솔에서 한글이 깨지면 `PYTHONIOENCODING=utf-8`. 시드 고정: URL `?seed=값`(E2E 기본 `e2e-1`, `E2E_SEED`로 변경).

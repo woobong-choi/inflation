@@ -314,31 +314,132 @@ def write(path, text):
     path.write_text(text, encoding='utf-8', newline='\n')
 
 
+# ------------------------------------------------------------------ 일러스트 (사용자 제공 원화 → WebP)
+# image/ 폴더의 원화(사용자 제공, 글자 없음)를 콘텐츠 ID에 연결한다. 원화가 있으면 압축한 WebP를 쓰고,
+# 원화가 없고 이전에 만든 WebP도 없으면 위의 SVG 엠블럼을 만든다. image/는 원본 보관용(빌드에 직접 쓰지 않음).
+
+IMAGE = ROOT / 'image'
+
+RASTER = {
+    'companies': {
+        'steel': 'era1_art/steelworks.png', 'rail': 'era1_art/railroad.png', 'bank': 'era1_art/bank.png',
+        'exchange': 'era1_art/stock_exchange.png', 'gold': 'era1_art/gold_mine.png', 'coal': 'era1_art/coal_mine.png',
+        'auto': 'companies/era2/auto_company.png', 'manufacture': 'companies/era2/general_manufacturer.png',
+        'insurance': 'companies/era2/insurance_company.png', 'development': 'companies/era2/development_finance_institution.png',
+        'oil': 'companies/era2/oil_field.png', 'grain': 'companies/era2/grain_reserve_depot.png',
+        'holding': 'companies/era3/industrial_holding_company.png', 'logistics': 'companies/era3/global_logistics_company.png',
+        'investment': 'companies/era3/investment_bank.png', 'hedge': 'companies/era3/hedge_fund.png',
+        'commodity': 'companies/era3/commodity_trading_company.png', 'reserve': 'companies/era3/strategic_reserve_base.png',
+        'chip': 'companies/era4/semiconductor_company.png', 'ai': 'companies/era4/ai_company.png',
+        'crypto': 'companies/era4/crypto_exchange.png', 'stable': 'companies/era4/stablecoin_issuer.png',
+        'mining': 'companies/era4/bitcoin_mining_company.png', 'grid': 'companies/era4/energy_grid.png',
+    },
+    'rewards': {
+        'rail_boom': 'era1_art/railway_construction.png', 'convert': 'era1_art/economic_balance.png',
+        'loan': 'era1_art/loan.png', 'acquire': 'era1_art/business_agreement.png',
+        'scale': 'era1_art/factory_production.png', 'gold_standard': 'era1_art/gold_standard.png',
+        'compound': 'era1_art/capital_growth.png', 'reinvest': 'era1_art/industrial_reinvestment.png',
+        'newdeal': 'orders/era2/new_deal.png', 'bretton': 'orders/era2/bretton_woods.png',
+        'subsidy': 'orders/era2/industrial_subsidy.png', 'release': 'orders/era2/strategic_reserve_release.png',
+        'shock': 'orders/era3/oil_shock.png', 'hike': 'orders/era3/interest_rate_hike.png',
+        'hostile': 'orders/era3/hostile_takeover.png', 'short': 'orders/era3/short_attack.png',
+        'qe': 'orders/era4/quantitative_easing.png', 'bailout': 'orders/era4/emergency_bailout.png',
+        'tokenize': 'orders/era4/asset_tokenization.png', 'innovation': 'orders/era4/technological_innovation.png',
+        'mass': 'perks/era2/mass_production_system.png', 'expansion': 'perks/era2/expansionary_monetary_policy.png',
+        'safety': 'perks/era2/social_safety_net.png', 'stockpile': 'perks/era2/strategic_stockpile.png',
+        'target': 'perks/era3/inflation_targeting.png', 'liberal': 'perks/era3/financial_liberalization.png',
+        'vertical': 'perks/era3/vertical_integration.png', 'riskcapital': 'perks/era3/risk_capital.png',
+        'network': 'perks/era4/network_effect.png', 'scarcity': 'perks/era4/digital_scarce_asset.png',
+        'automation': 'perks/era4/automation_economy.png', 'globalnet': 'perks/era4/global_capital_network.png',
+    },
+    'characters': {
+        'central_bank': 'characters_hd/central_bank.png', 'mint': 'characters_hd/mint.png',
+        'credit_rater': 'characters_hd/credit_rating_agency.png', 'commercial_bank': 'characters_hd/commercial_bank.png',
+        'market_maker': 'characters_hd/market_maker.png', 'venture': 'characters_hd/venture_capital.png',
+        'private_equity': 'characters_hd/private_equity.png', 'monopolist': 'characters_hd/monopoly_capitalist.png',
+        'hedge_fund': 'characters_hd/hedge_fund_manager.png', 'short_fund': 'characters_hd/short_selling_fund.png',
+        'insurer': 'characters_hd/insurance_executive.png', 'commodity_trader': 'characters_hd/commodity_merchant.png',
+    },
+    'eras': {str(i): f'backgrounds_hd/era_{i}_hd.png' for i in range(1, 5)},
+    'branding': {'logo': 'branding/logo.png'},
+}
+
+# 출력 크기(px)·품질. 단일 HTML에 인라인되므로 화면 표시 크기의 약 2배 이하로 줄인다.
+SIZES = {
+    'companies': ((360, 270), 70), 'rewards': ((360, 270), 70),
+    'characters': ((256, 256), 76), 'eras': ((828, 462), 66), 'branding': (None, 85),
+}
+CHARACTER_INSET = 0.06  # 초상 원화에 그려진 금테를 잘라내고 CSS 테두리를 쓴다
+
+
+def raster(kind, cid):
+    """원화가 있으면 WebP로 변환해 상대 경로를 돌려준다. 없으면 기존 WebP(있다면)를 그대로 쓰고, 둘 다 없으면 None."""
+    src = RASTER.get(kind, {}).get(cid)
+    rel = f'assets/{kind}/{"era-" + cid if kind == "eras" else cid}.webp'
+    out = ROOT / rel
+    if src and (IMAGE / src).exists():
+        from PIL import Image  # 개발 의존성: 에셋을 다시 만들 때만 필요
+        im = Image.open(IMAGE / src).convert('RGB')
+        if kind == 'characters':
+            d = round(min(im.size) * CHARACTER_INSET)
+            im = im.crop((d, d, im.width - d, im.height - d))
+        size, quality = SIZES[kind]
+        if size:
+            # 가운데 기준으로 비율을 맞춰 자른 뒤 축소 (cover)
+            tw, th = size
+            scale = max(tw / im.width, th / im.height)
+            w, h2 = round(im.width * scale), round(im.height * scale)
+            im = im.resize((w, h2), Image.LANCZOS)
+            left, top = (w - tw) // 2, (h2 - th) // 2
+            im = im.crop((left, top, left + tw, top + th))
+        if kind == 'branding':
+            # 로고 원화의 어두운 남색 바탕을 밝기 기준으로 투명하게 (어떤 배경 위에서도 사각형이 보이지 않도록)
+            px = im.load()
+            rgba = Image.new('RGBA', im.size)
+            out_px = rgba.load()
+            for y in range(im.height):
+                for x in range(im.width):
+                    r, g, b = px[x, y]
+                    a = max(0, min(255, round((max(r, g, b) - 34) * 255 / 70)))
+                    out_px[x, y] = (r, g, b, a)
+            im = rgba
+        out.parent.mkdir(parents=True, exist_ok=True)
+        im.save(out, 'WEBP', quality=quality, method=6)
+        return rel
+    return rel if out.exists() else None
+
+
+def place(kind, cid, rel_svg, make_svg):
+    """WebP가 있으면 그것을, 없으면 SVG를 쓴다. 쓰지 않는 쪽 파일은 지운다(폴더 = 매니페스트 유지)."""
+    rel = raster(kind, cid)
+    if rel:
+        (ROOT / rel_svg).unlink(missing_ok=True)
+        return rel
+    write(ROOT / rel_svg, make_svg())
+    return rel_svg
+
+
 def main():
     sectors = CATALOG['sectors']
-    manifest = {'characters': {}, 'companies': {}, 'rewards': {}, 'eras': {}}
+    manifest = {'characters': {}, 'companies': {}, 'rewards': {}, 'eras': {}, 'branding': {}}
     for c in CATALOG['companies']:
-        svg = emblem(c['id'], sectors[c['sector']]['color'], GOLD, COMPANY_ICONS[c['id']](), era=c['era'])
-        rel = f"assets/companies/{c['id']}.svg"
-        write(ROOT / rel, svg)
-        manifest['companies'][c['id']] = rel
+        manifest['companies'][c['id']] = place('companies', c['id'], f"assets/companies/{c['id']}.svg",
+            lambda c=c: emblem(c['id'], sectors[c['sector']]['color'], GOLD, COMPANY_ICONS[c['id']](), era=c['era']))
     for c in CATALOG['characters']:
-        svg = emblem(c['id'], GOLD, IVORY, CHARACTER_ICONS[c['id']]())
-        rel = f"assets/characters/{c['id']}.svg"
-        write(ROOT / rel, svg)
-        manifest['characters'][c['id']] = rel
+        manifest['characters'][c['id']] = place('characters', c['id'], f"assets/characters/{c['id']}.svg",
+            lambda c=c: emblem(c['id'], GOLD, IVORY, CHARACTER_ICONS[c['id']]()))
     for kind, motifs, frame in (('orders', ORDER_MOTIFS, 'ticket'), ('perks', PERK_MOTIFS, 'medal')):
         for r in CATALOG[kind]:
-            color = CATALOG['eras'][r['era'] - 1]['color']
-            svg = emblem(r['id'], IVORY if frame == 'ticket' else GOLD, color, motifs[r['id']](), era=r['era'], frame=frame)
-            svg = svg.replace(f'stroke="{IVORY if frame == "ticket" else GOLD}" stroke-linecap', f'stroke="{color if frame == "ticket" else GOLD}" stroke-linecap')
-            rel = f"assets/rewards/{r['id']}.svg"
-            write(ROOT / rel, svg)
-            manifest['rewards'][r['id']] = rel
+            def make(r=r, motifs=motifs, frame=frame):
+                color = CATALOG['eras'][r['era'] - 1]['color']
+                svg = emblem(r['id'], IVORY if frame == 'ticket' else GOLD, color, motifs[r['id']](), era=r['era'], frame=frame)
+                return svg.replace(f'stroke="{IVORY if frame == "ticket" else GOLD}" stroke-linecap', f'stroke="{color if frame == "ticket" else GOLD}" stroke-linecap')
+            manifest['rewards'][r['id']] = place('rewards', r['id'], f"assets/rewards/{r['id']}.svg", make)
     for e in CATALOG['eras']:
-        rel = f"assets/eras/era-{e['id']}.svg"
-        write(ROOT / rel, era_background(e['id']))
-        manifest['eras'][str(e['id'])] = rel
+        manifest['eras'][str(e['id'])] = place('eras', str(e['id']), f"assets/eras/era-{e['id']}.svg", lambda e=e: era_background(e['id']))
+    logo = raster('branding', 'logo')
+    if logo:
+        manifest['branding']['logo'] = logo
     manifest['audio'] = {'cues': 'assets/audio/cues.json'}  # 손으로 관리하는 효과음 정의 (합성음 파라미터)
     write(ASSETS / 'manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     print({k: len(v) for k, v in manifest.items()})

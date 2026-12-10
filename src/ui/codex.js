@@ -68,7 +68,7 @@ function detail(app, e) {
   const kindName = KINDS.find((k) => k[0] === e.kind)[1];
   return h('article', { class: 'codex-detail' },
     e.kind === 'company' ? companyCard(app.catalog, e.id, { size: 'lg' })
-      : art(app.catalog.assets, e.kind === 'character' ? 'characters' : 'rewards', e.id, { cls: 'codex-art', glyph: e.kind === 'character' ? '◉' : e.kind === 'order' ? '✦' : '◎' }),
+      : art(app.catalog.assets, e.kind === 'character' ? 'characters' : 'rewards', e.id, { cls: e.kind === 'character' ? 'codex-art codex-portrait' : 'codex-art', glyph: e.kind === 'character' ? '◉' : e.kind === 'order' ? '✦' : '◎' }),
     h('div', null,
       h('h3', null, e.name),
       h('p', { class: 'muted' }, `${kindName}${e.era ? ` · ERA ${ROMAN[e.era - 1]}` : ''}${e.role ? ` · ${e.role}` : ''}`),

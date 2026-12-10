@@ -8,6 +8,7 @@ ES 모듈을 의존 순서대로 IIFE로 감싸 하나의 classic <script>에 �
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import urllib.parse
@@ -99,11 +100,15 @@ def inline_assets() -> dict:
     """assets/manifest.json의 그림을 data URI로, 효과음 정의를 JSON으로 넣는다 (FR-42/45: 단일 파일 오프라인)."""
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     art = {}
-    for kind in ("characters", "companies", "rewards", "eras"):
+    for kind in ("characters", "companies", "rewards", "eras", "branding"):
         art[kind] = {}
-        for cid, rel in manifest[kind].items():
-            svg = (ROOT / rel).read_text(encoding="utf-8")
-            art[kind][cid] = "data:image/svg+xml," + urllib.parse.quote(svg, safe=" ,;:=/()'<>.-_!*")
+        for cid, rel in manifest.get(kind, {}).items():
+            if rel.endswith(".svg"):
+                svg = (ROOT / rel).read_text(encoding="utf-8")
+                art[kind][cid] = "data:image/svg+xml," + urllib.parse.quote(svg, safe=" ,;:=/()'<>.-_!*")
+            else:  # 일러스트(WebP): base64 data URI
+                mime = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}[Path(rel).suffix]
+                art[kind][cid] = f"data:{mime};base64," + base64.b64encode((ROOT / rel).read_bytes()).decode("ascii")
     cues = json.loads((ROOT / manifest["audio"]["cues"]).read_text(encoding="utf-8"))
     return {"art": art, "audio": cues}
 

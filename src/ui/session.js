@@ -124,7 +124,9 @@ export class Session {
     if (s.phase === 'select') return humans.find((pid) => !s.players[pid].character) ?? this.viewer;
     if (s.phase === 'review') return humans.find((pid) => s.review.pending.includes(pid)) ?? this.viewer;
     if (s.phase === 'invest') {
-      const order = [s.firstActor, 1 - s.firstActor].filter((pid) => humans.includes(pid));
+      // 로컬 2인: 사용자 결정(2026-12-10)으로 투자 순서는 항상 플레이어 1 → 2, 2의 투자 종료 후 결산.
+      // 라운드 시작 상점 배정 순서(firstActor 교대, 엔진)는 그대로 둔다. DEV_NOTES 참고.
+      const order = (this.mode === 'local' ? [0, 1] : [s.firstActor, 1 - s.firstActor]).filter((pid) => humans.includes(pid));
       return order.find((pid) => !s.players[pid].done) ?? this.viewer;
     }
     return this.viewer;

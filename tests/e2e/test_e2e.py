@@ -558,16 +558,12 @@ class E2E(unittest.TestCase):
         self.assertNotIn('gold', view['opponent'])
         self.assertNotIn('field', view['opponent'])
         self.assertIsNone(view['opponent']['lastResolved'])
+        self.assertEqual((first, second), (0, 1), '로컬 2인 투자 순서는 플레이어 1 → 2')
         # 두 번째 플레이어 투자 종료 → 결산 (두 번째 플레이어 시점)
         self.click(page, '.end-invest')
         self.assertEqual(self.probe(page)['modal'], 'resolve')
         self.click(page, '.modal-backdrop .btn.primary')
-        # 2라운드: 직전 마지막 행동자(두 번째 플레이어)가 먼저 행동하고, 상대 직전 필드에 첫 플레이어 기업이 공개됨
-        self.assertNotIn('handoff-screen', self.probe(page)['screen'])
-        self.assertEqual(page.evaluate('() => window.__inflation.app.session.viewer'), second)
-        self.assertIn(bought_name, page.locator('.opp-row').inner_text())
-        # 첫 플레이어는 다음 교대 직후 자기 시점의 1라운드 결산을 본다
-        self.click(page, '.end-invest')
+        # 2라운드: 선행 교대 라운드여도 플레이어 1부터 — 교대 직후 플레이어 1은 자기 시점의 1라운드 결산을 본다
         self.assertIn('handoff-screen', self.probe(page)['screen'])
         self.click(page, '.handoff-screen .btn.primary')
         self.assertEqual(page.evaluate('() => window.__inflation.app.session.viewer'), first)
@@ -575,6 +571,24 @@ class E2E(unittest.TestCase):
         self.assertEqual(page.evaluate('() => window.__inflation.app.ui.overlay.round'), 1)
         self.assertIn(bought_name, page.locator('.modal-backdrop').inner_text())
         self.click(page, '.modal-backdrop .btn.primary')
+        self.assertEqual(page.evaluate('() => window.__inflation.app.session.state.round'), 2)
+        # 플레이어 1 투자 종료 → 결산이 아니라 플레이어 2 교대 (2·3라운드 모두)
+        for rnd in (2, 3):
+            self.assertEqual(page.evaluate('() => window.__inflation.app.session.viewer'), 0, f'R{rnd} 첫 행동자는 플레이어 1')
+            self.click(page, '.end-invest')
+            self.assertIn('handoff-screen', self.probe(page)['screen'], f'R{rnd}: 플레이어 1 종료 후 결산 대신 교대')
+            self.assertEqual(page.evaluate('() => window.__inflation.app.session.state.round'), rnd, '아직 결산 전')
+            self.click(page, '.handoff-screen .btn.primary')
+            self.assertEqual(page.evaluate('() => window.__inflation.app.session.viewer'), 1)
+            self.assertNotEqual(self.probe(page)['modal'], 'resolve', '플레이어 2는 직전 결산을 이미 봤음')
+            self.click(page, '.end-invest')
+            self.assertEqual(self.probe(page)['modal'], 'resolve', f'R{rnd}: 플레이어 2 종료 후 결산')
+            self.assertEqual(page.evaluate('() => window.__inflation.app.ui.overlay.round'), rnd)
+            self.click(page, '.modal-backdrop .btn.primary')
+            self.assertIn('handoff-screen', self.probe(page)['screen'])
+            self.click(page, '.handoff-screen .btn.primary')
+            self.assertEqual(self.probe(page)['modal'], 'resolve', '플레이어 1도 자기 시점 결산을 봄')
+            self.click(page, '.modal-backdrop .btn.primary')
         end = self.play_to_end(page, buy=False)
         self.assertIn('result-screen', end['screen'])
         self.assert_clean()
@@ -879,11 +893,12 @@ class StaticHosting(unittest.TestCase):
         return json.loads(state)
 
     def test_fr44_image_and_audio_load_failure_still_playable(self):
-        """FR-44: 개발 원본에서 그림(SVG)·효과음 정의 로딩이 모두 실패해도 대체 표시로 한 판 진행."""
+        """FR-44: 개발 원본에서 그림(SVG·WebP)·효과음 정의 로딩이 모두 실패해도 대체 표시로 한 판 진행."""
         page = self.browser.new_page()
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.route('**/*.svg', lambda r: r.abort())
+        page.route('**/*.webp', lambda r: r.abort())
         page.route('**/cues.json', lambda r: r.abort())
         page.goto(f'http://127.0.0.1:{self.port}/index.html?seed={SEED}')
         page.wait_for_selector('.title-screen')

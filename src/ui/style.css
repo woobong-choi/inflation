@@ -191,19 +191,40 @@ button.slot-empty:hover { border-color: var(--gold-deep); color: var(--ivory); }
 /* 국면 게이지 */
 .gauge { display: grid; grid-template-columns: 112px 1fr; column-gap: 12px; padding: 2px 0; }
 .gauge::before { content: '경제 국면'; font-family: var(--serif); font-weight: 600; grid-row: 1 / 3; padding-top: 4px; }
-.gauge-track { position: relative; height: 28px; border-radius: 3px; overflow: visible; background: var(--panel); }
-.zone { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; font-size: 0.78rem; color: var(--muted); }
-.zone.tight { background: rgba(146, 192, 222, 0.12); }
-.zone.balanced { background: rgba(239, 230, 210, 0.06); }
-.zone.easing { background: rgba(214, 176, 121, 0.14); }
-.tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--line); }
-.tick.zero { height: 100%; background: rgba(239, 230, 210, 0.25); }
-.unknown-band {
-  position: absolute; top: 6px; bottom: 6px; border: 1px solid rgba(239, 230, 210, 0.35); border-radius: 3px;
-  background: repeating-linear-gradient(45deg, rgba(239, 230, 210, 0.12) 0 4px, transparent 4px 8px);
+.gauge-body { display: grid; gap: 2px; }
+/* 국면 구역: 이름·압력 범위·효과를 빗금과 겹치지 않는 위층에 표시 */
+.gauge-zones { position: relative; height: 46px; }
+.zone {
+  position: absolute; top: 0; bottom: 0; display: grid; align-content: center; justify-items: center; gap: 1px;
+  padding: 0 6px; border: 1px solid transparent; text-align: center; overflow: hidden; transition: opacity 0.25s ease;
 }
-.marker { position: absolute; top: 50%; width: 16px; height: 16px; background: var(--gold); transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 0 3px var(--ink); transition: left 0.35s ease; }
-.gauge-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.85rem; margin-top: 4px; }
+.zone + .zone { border-left-color: var(--ink); }
+.zone.tight { background: rgba(146, 192, 222, 0.22); --zone-c: #b8dcf2; border-radius: 4px 0 0 4px; }
+.zone.balanced { background: rgba(239, 230, 210, 0.12); --zone-c: var(--ivory); }
+.zone.easing { background: rgba(229, 160, 92, 0.24); --zone-c: #f2c28c; border-radius: 0 4px 4px 0; }
+.zone-name { font-weight: 700; font-size: 0.95rem; line-height: 1.15; color: var(--zone-c); }
+.zone-name small { font-weight: 400; font-size: 0.72rem; color: var(--muted); margin-left: 6px; }
+.zone-fx { font-size: 0.74rem; line-height: 1.2; color: var(--ivory); opacity: 0.85; white-space: nowrap; }
+.zone.impossible { opacity: 0.38; }
+.zone.possible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zone-c) 55%, transparent); }
+/* 압력 축: 눈금 숫자, 가능한 범위(빗금), 내가 아는 값(마름모) */
+.gauge-axis { position: relative; height: 36px; }
+.axis-line { position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: var(--line); }
+.tick { position: absolute; top: 6px; width: 1px; height: 10px; background: var(--line); transform: translateX(-50%); }
+.tick.zero { width: 2px; background: rgba(239, 230, 210, 0.45); }
+.tick-num { position: absolute; top: 23px; transform: translateX(-50%); font-size: 0.7rem; line-height: 1; color: var(--muted); }
+.tick-num.now { color: var(--gold); font-weight: 700; }
+.unknown-band {
+  position: absolute; top: 3px; height: 16px; border: 1px solid rgba(239, 230, 210, 0.45); border-radius: 3px;
+  background: repeating-linear-gradient(45deg, rgba(239, 230, 210, 0.16) 0 4px, transparent 4px 8px);
+}
+.marker { position: absolute; top: 11px; width: 14px; height: 14px; background: var(--gold); transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 0 3px var(--ink); transition: left 0.35s ease; }
+.gauge-legend { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: baseline; font-size: 0.85rem; margin-top: 2px; }
+.gauge-legend .outlook b { color: var(--gold); }
+.gauge-legend small { color: var(--muted); }
+.gauge-key { margin-left: auto; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 4px; }
+.key-marker { display: inline-block; width: 9px; height: 9px; background: var(--gold); transform: rotate(45deg); margin: 0 2px; }
+.key-band { display: inline-block; width: 18px; height: 10px; margin-left: 8px; border: 1px solid rgba(239, 230, 210, 0.45); border-radius: 2px; background: repeating-linear-gradient(45deg, rgba(239, 230, 210, 0.2) 0 3px, transparent 3px 6px); }
 
 /* 측면 패널 */
 .side { display: grid; gap: 12px; align-content: start; }

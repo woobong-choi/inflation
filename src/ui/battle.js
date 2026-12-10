@@ -63,29 +63,67 @@ function opponentRow(app, v) {
       })));
 }
 
+/** 국면 효과 요약: 카탈로그 규칙(regimeSectorMods·pricePerRegime)에서 만든다 — 수치 하드코딩 금지 */
+function regimeEffects(catalog, regime) {
+  const r = catalog.rules;
+  const mods = r.regimeSectorMods[String(regime)];
+  const parts = Object.entries(mods).filter(([, d]) => d !== 0).sort((a, b) => b[1] - a[1])
+    .map(([sec, d]) => `${catalog.sectors[sec].short ?? catalog.sectors[sec].name} ${signed(d)}`);
+  if (regime !== 0) parts.push(`물가 피해 ${signed(r.pricePerRegime * regime)}`);
+  return parts.length ? parts.join(' · ') : '보정 없음';
+}
+
 function gauge(app, v) {
   const me = v.me;
+  const r = app.catalog.rules;
+  const cap = r.totalPressureCap;
+  const opp = r.playerPressureCap;
+  const regimeOf = (x) => (x <= r.tightMax ? -1 : x >= r.easingMin ? 1 : 0);
   const B = me.roundFx.baseZero ? 0 : v.base.current;
   const known = B + v.myPressure + me.roundFx.tempPressure;
-  const lo = Math.max(-6, known - 3);
-  const hi = Math.min(6, known + 3);
-  const pos = (x) => `${((x + 6) / 12) * 100}%`;
-  const knownClip = Math.max(-6, Math.min(6, known));
+  const lo = Math.max(-cap, known - opp);
+  const hi = Math.min(cap, known + opp);
+  const knownClip = Math.max(-cap, Math.min(cap, known));
+  // 축은 -cap-0.5 ~ cap+0.5: 끝 눈금 숫자가 잘리지 않고, 국면 경계가 정수 사이(예: -1.5)에 온다
+  const span = 2 * cap + 1;
+  const pos = (x) => `${((x + cap + 0.5) / span) * 100}%`;
+  const width = (a, b) => `${((b - a) / span) * 100}%`;
+  const possible = new Set([regimeOf(lo), regimeOf(knownClip), regimeOf(hi)]);
+  if (possible.has(-1) && possible.has(1)) possible.add(0);
+  const zones = [
+    [-1, 'tight', -cap - 0.5, r.tightMax + 0.5, `${signed(-cap)} ~ ${signed(r.tightMax)}`],
+    [0, 'balanced', r.tightMax + 0.5, r.easingMin - 0.5, `${signed(r.tightMax + 1)} ~ ${signed(r.easingMin - 1)}`],
+    [1, 'easing', r.easingMin - 0.5, cap + 0.5, `${signed(r.easingMin)} ~ ${signed(cap)}`],
+  ];
   const ticks = [];
-  for (let i = -6; i <= 6; i++) ticks.push(h('span', { class: `tick ${i === 0 ? 'zero' : ''}`, style: { left: pos(i) } }));
+  for (let i = -cap; i <= cap; i++) {
+    ticks.push(h('span', { class: `tick ${i === 0 ? 'zero' : ''}`, style: { left: pos(i) } }),
+      h('span', { class: `tick-num ${i === knownClip ? 'now' : ''}`, style: { left: pos(i) }, 'aria-hidden': 'true' }, signed(i)));
+  }
+  const names = [-1, 0, 1].filter((x) => possible.has(x)).map(regimeName);
+  const outlook = names.length === 1 ? `이번 결산 국면: ${names[0]} (확정)` : `이번 결산 국면: ${names.join(' 또는 ')} (상대 압력에 따라)`;
   return h('div', { class: 'gauge', role: 'group', 'aria-label': '경제 국면' },
-    h('div', { class: 'gauge-track' },
-      h('span', { class: 'zone tight', style: { left: pos(-6), width: `${(4.5 / 12) * 100}%` } }, '긴축'),
-      h('span', { class: 'zone balanced', style: { left: pos(-1.5), width: `${(3 / 12) * 100}%` } }, '균형'),
-      h('span', { class: 'zone easing', style: { left: pos(1.5), width: `${(4.5 / 12) * 100}%` } }, '완화'),
-      ticks,
-      h('span', { class: 'unknown-band', style: { left: pos(lo), width: `${((hi - lo) / 12) * 100}%` }, title: '상대의 지속 압력(-3~+3)에 따라 이 범위 안에서 정해집니다' }),
-      h('span', { class: 'marker', style: { left: pos(knownClip) }, title: `내가 아는 압력 합계 ${signed(known)}` })),
+    h('div', { class: 'gauge-body' },
+      h('div', { class: 'gauge-zones' },
+        zones.map(([reg, cls, a, b, range]) => h('div', {
+          class: `zone ${cls} ${possible.has(reg) ? 'possible' : 'impossible'}`, style: { left: pos(a), width: width(a, b) },
+          title: `${regimeName(reg)} (압력 합계 ${range}): ${regimeEffects(app.catalog, reg)}${possible.has(reg) ? '' : ' — 이번 라운드에는 나올 수 없음'}`,
+        },
+        h('span', { class: 'zone-name' }, regimeName(reg), h('small', null, range)),
+        h('span', { class: 'zone-fx' }, regimeEffects(app.catalog, reg))))),
+      h('div', { class: 'gauge-axis' },
+        h('span', { class: 'axis-line' }),
+        h('span', { class: 'unknown-band', style: { left: pos(lo), width: width(lo, hi) }, title: `상대의 지속 압력(${signed(-opp)}~${signed(opp)})에 따라 이 범위 안에서 정해집니다` }),
+        ticks,
+        h('span', { class: 'marker', style: { left: pos(knownClip) }, title: `내가 아는 압력 합계 ${signed(known)}` }))),
     h('div', { class: 'gauge-legend' },
-      h('span', null, `기본 압력 ${signed(B)}${me.roundFx.baseZero ? ' (브레턴우즈)' : ''}`, h('small', null, ` 다음 라운드 ${signed(v.base.next)}`)),
-      h('span', null, `내 지속 압력 ${signed(v.myPressure)}`),
-      me.roundFx.tempPressure ? h('span', null, `이번 주문 ${signed(me.roundFx.tempPressure)}`) : null,
-      h('span', { class: 'muted' }, `예상 국면 ${[...new Set([lo, knownClip, hi].map((x) => regimeName(x <= -2 ? -1 : x >= 2 ? 1 : 0)))].join('~')}`)));
+      h('span', { class: 'outlook' }, h('b', null, outlook)),
+      h('span', null, '압력 합계 = 기본 ', h('b', null, signed(B)), me.roundFx.baseZero ? ' (브레턴우즈)' : '',
+        ' + 내 지속 ', h('b', null, signed(v.myPressure)),
+        me.roundFx.tempPressure ? [' + 이번 주문 ', h('b', null, signed(me.roundFx.tempPressure))] : null,
+        ' + 상대 ', h('b', null, `${signed(-opp)}~${signed(opp)}`), h('small', null, ' (비공개)')),
+      h('span', { class: 'muted' }, `다음 라운드 기본 압력 ${signed(v.base.next)}`),
+      h('span', { class: 'gauge-key muted' }, h('i', { class: 'key-marker', 'aria-hidden': 'true' }), ' 내가 아는 값 ', h('i', { class: 'key-band', 'aria-hidden': 'true' }), ' 가능한 범위')));
 }
 
 function slotClick(app, v, zone, idx) {

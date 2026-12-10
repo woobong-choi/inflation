@@ -199,19 +199,40 @@ button.slot-empty:hover { border-color: var(--gold-deep); color: var(--ivory); }
 /* 국면 게이지 */
 .gauge { display: grid; grid-template-columns: 112px 1fr; column-gap: 12px; padding: 2px 0; }
 .gauge::before { content: '경제 국면'; font-family: var(--serif); font-weight: 600; grid-row: 1 / 3; padding-top: 4px; }
-.gauge-track { position: relative; height: 28px; border-radius: 3px; overflow: visible; background: var(--panel); }
-.zone { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; font-size: 0.78rem; color: var(--muted); }
-.zone.tight { background: rgba(146, 192, 222, 0.12); }
-.zone.balanced { background: rgba(239, 230, 210, 0.06); }
-.zone.easing { background: rgba(214, 176, 121, 0.14); }
-.tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--line); }
-.tick.zero { height: 100%; background: rgba(239, 230, 210, 0.25); }
-.unknown-band {
-  position: absolute; top: 6px; bottom: 6px; border: 1px solid rgba(239, 230, 210, 0.35); border-radius: 3px;
-  background: repeating-linear-gradient(45deg, rgba(239, 230, 210, 0.12) 0 4px, transparent 4px 8px);
+.gauge-body { display: grid; gap: 2px; }
+/* 국면 구역: 이름·압력 범위·효과를 빗금과 겹치지 않는 위층에 표시 */
+.gauge-zones { position: relative; height: 46px; }
+.zone {
+  position: absolute; top: 0; bottom: 0; display: grid; align-content: center; justify-items: center; gap: 1px;
+  padding: 0 6px; border: 1px solid transparent; text-align: center; overflow: hidden; transition: opacity 0.25s ease;
 }
-.marker { position: absolute; top: 50%; width: 16px; height: 16px; background: var(--gold); transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 0 3px var(--ink); transition: left 0.35s ease; }
-.gauge-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.85rem; margin-top: 4px; }
+.zone + .zone { border-left-color: var(--ink); }
+.zone.tight { background: rgba(146, 192, 222, 0.22); --zone-c: #b8dcf2; border-radius: 4px 0 0 4px; }
+.zone.balanced { background: rgba(239, 230, 210, 0.12); --zone-c: var(--ivory); }
+.zone.easing { background: rgba(229, 160, 92, 0.24); --zone-c: #f2c28c; border-radius: 0 4px 4px 0; }
+.zone-name { font-weight: 700; font-size: 0.95rem; line-height: 1.15; color: var(--zone-c); }
+.zone-name small { font-weight: 400; font-size: 0.72rem; color: var(--muted); margin-left: 6px; }
+.zone-fx { font-size: 0.74rem; line-height: 1.2; color: var(--ivory); opacity: 0.85; white-space: nowrap; }
+.zone.impossible { opacity: 0.38; }
+.zone.possible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zone-c) 55%, transparent); }
+/* 압력 축: 눈금 숫자, 가능한 범위(빗금), 내가 아는 값(마름모) */
+.gauge-axis { position: relative; height: 36px; }
+.axis-line { position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: var(--line); }
+.tick { position: absolute; top: 6px; width: 1px; height: 10px; background: var(--line); transform: translateX(-50%); }
+.tick.zero { width: 2px; background: rgba(239, 230, 210, 0.45); }
+.tick-num { position: absolute; top: 23px; transform: translateX(-50%); font-size: 0.7rem; line-height: 1; color: var(--muted); }
+.tick-num.now { color: var(--gold); font-weight: 700; }
+.unknown-band {
+  position: absolute; top: 3px; height: 16px; border: 1px solid rgba(239, 230, 210, 0.45); border-radius: 3px;
+  background: repeating-linear-gradient(45deg, rgba(239, 230, 210, 0.16) 0 4px, transparent 4px 8px);
+}
+.marker { position: absolute; top: 11px; width: 14px; height: 14px; background: var(--gold); transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 0 3px var(--ink); transition: left 0.35s ease; }
+.gauge-legend { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: baseline; font-size: 0.85rem; margin-top: 2px; }
+.gauge-legend .outlook b { color: var(--gold); }
+.gauge-legend small { color: var(--muted); }
+.gauge-key { margin-left: auto; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 4px; }
+.key-marker { display: inline-block; width: 9px; height: 9px; background: var(--gold); transform: rotate(45deg); margin: 0 2px; }
+.key-band { display: inline-block; width: 18px; height: 10px; margin-left: 8px; border: 1px solid rgba(239, 230, 210, 0.45); border-radius: 2px; background: repeating-linear-gradient(45deg, rgba(239, 230, 210, 0.2) 0 3px, transparent 3px 6px); }
 
 /* 측면 패널 */
 .side { display: grid; gap: 12px; align-content: start; }
@@ -2589,29 +2610,67 @@ function opponentRow(app, v) {
       })));
 }
 
+/** 국면 효과 요약: 카탈로그 규칙(regimeSectorMods·pricePerRegime)에서 만든다 — 수치 하드코딩 금지 */
+function regimeEffects(catalog, regime) {
+  const r = catalog.rules;
+  const mods = r.regimeSectorMods[String(regime)];
+  const parts = Object.entries(mods).filter(([, d]) => d !== 0).sort((a, b) => b[1] - a[1])
+    .map(([sec, d]) => `${catalog.sectors[sec].short ?? catalog.sectors[sec].name} ${signed(d)}`);
+  if (regime !== 0) parts.push(`물가 피해 ${signed(r.pricePerRegime * regime)}`);
+  return parts.length ? parts.join(' · ') : '보정 없음';
+}
+
 function gauge(app, v) {
   const me = v.me;
+  const r = app.catalog.rules;
+  const cap = r.totalPressureCap;
+  const opp = r.playerPressureCap;
+  const regimeOf = (x) => (x <= r.tightMax ? -1 : x >= r.easingMin ? 1 : 0);
   const B = me.roundFx.baseZero ? 0 : v.base.current;
   const known = B + v.myPressure + me.roundFx.tempPressure;
-  const lo = Math.max(-6, known - 3);
-  const hi = Math.min(6, known + 3);
-  const pos = (x) => `${((x + 6) / 12) * 100}%`;
-  const knownClip = Math.max(-6, Math.min(6, known));
+  const lo = Math.max(-cap, known - opp);
+  const hi = Math.min(cap, known + opp);
+  const knownClip = Math.max(-cap, Math.min(cap, known));
+  // 축은 -cap-0.5 ~ cap+0.5: 끝 눈금 숫자가 잘리지 않고, 국면 경계가 정수 사이(예: -1.5)에 온다
+  const span = 2 * cap + 1;
+  const pos = (x) => `${((x + cap + 0.5) / span) * 100}%`;
+  const width = (a, b) => `${((b - a) / span) * 100}%`;
+  const possible = new Set([regimeOf(lo), regimeOf(knownClip), regimeOf(hi)]);
+  if (possible.has(-1) && possible.has(1)) possible.add(0);
+  const zones = [
+    [-1, 'tight', -cap - 0.5, r.tightMax + 0.5, `${signed(-cap)} ~ ${signed(r.tightMax)}`],
+    [0, 'balanced', r.tightMax + 0.5, r.easingMin - 0.5, `${signed(r.tightMax + 1)} ~ ${signed(r.easingMin - 1)}`],
+    [1, 'easing', r.easingMin - 0.5, cap + 0.5, `${signed(r.easingMin)} ~ ${signed(cap)}`],
+  ];
   const ticks = [];
-  for (let i = -6; i <= 6; i++) ticks.push(h('span', { class: `tick ${i === 0 ? 'zero' : ''}`, style: { left: pos(i) } }));
+  for (let i = -cap; i <= cap; i++) {
+    ticks.push(h('span', { class: `tick ${i === 0 ? 'zero' : ''}`, style: { left: pos(i) } }),
+      h('span', { class: `tick-num ${i === knownClip ? 'now' : ''}`, style: { left: pos(i) }, 'aria-hidden': 'true' }, signed(i)));
+  }
+  const names = [-1, 0, 1].filter((x) => possible.has(x)).map(regimeName);
+  const outlook = names.length === 1 ? `이번 결산 국면: ${names[0]} (확정)` : `이번 결산 국면: ${names.join(' 또는 ')} (상대 압력에 따라)`;
   return h('div', { class: 'gauge', role: 'group', 'aria-label': '경제 국면' },
-    h('div', { class: 'gauge-track' },
-      h('span', { class: 'zone tight', style: { left: pos(-6), width: `${(4.5 / 12) * 100}%` } }, '긴축'),
-      h('span', { class: 'zone balanced', style: { left: pos(-1.5), width: `${(3 / 12) * 100}%` } }, '균형'),
-      h('span', { class: 'zone easing', style: { left: pos(1.5), width: `${(4.5 / 12) * 100}%` } }, '완화'),
-      ticks,
-      h('span', { class: 'unknown-band', style: { left: pos(lo), width: `${((hi - lo) / 12) * 100}%` }, title: '상대의 지속 압력(-3~+3)에 따라 이 범위 안에서 정해집니다' }),
-      h('span', { class: 'marker', style: { left: pos(knownClip) }, title: `내가 아는 압력 합계 ${signed(known)}` })),
+    h('div', { class: 'gauge-body' },
+      h('div', { class: 'gauge-zones' },
+        zones.map(([reg, cls, a, b, range]) => h('div', {
+          class: `zone ${cls} ${possible.has(reg) ? 'possible' : 'impossible'}`, style: { left: pos(a), width: width(a, b) },
+          title: `${regimeName(reg)} (압력 합계 ${range}): ${regimeEffects(app.catalog, reg)}${possible.has(reg) ? '' : ' — 이번 라운드에는 나올 수 없음'}`,
+        },
+        h('span', { class: 'zone-name' }, regimeName(reg), h('small', null, range)),
+        h('span', { class: 'zone-fx' }, regimeEffects(app.catalog, reg))))),
+      h('div', { class: 'gauge-axis' },
+        h('span', { class: 'axis-line' }),
+        h('span', { class: 'unknown-band', style: { left: pos(lo), width: width(lo, hi) }, title: `상대의 지속 압력(${signed(-opp)}~${signed(opp)})에 따라 이 범위 안에서 정해집니다` }),
+        ticks,
+        h('span', { class: 'marker', style: { left: pos(knownClip) }, title: `내가 아는 압력 합계 ${signed(known)}` }))),
     h('div', { class: 'gauge-legend' },
-      h('span', null, `기본 압력 ${signed(B)}${me.roundFx.baseZero ? ' (브레턴우즈)' : ''}`, h('small', null, ` 다음 라운드 ${signed(v.base.next)}`)),
-      h('span', null, `내 지속 압력 ${signed(v.myPressure)}`),
-      me.roundFx.tempPressure ? h('span', null, `이번 주문 ${signed(me.roundFx.tempPressure)}`) : null,
-      h('span', { class: 'muted' }, `예상 국면 ${[...new Set([lo, knownClip, hi].map((x) => regimeName(x <= -2 ? -1 : x >= 2 ? 1 : 0)))].join('~')}`)));
+      h('span', { class: 'outlook' }, h('b', null, outlook)),
+      h('span', null, '압력 합계 = 기본 ', h('b', null, signed(B)), me.roundFx.baseZero ? ' (브레턴우즈)' : '',
+        ' + 내 지속 ', h('b', null, signed(v.myPressure)),
+        me.roundFx.tempPressure ? [' + 이번 주문 ', h('b', null, signed(me.roundFx.tempPressure))] : null,
+        ' + 상대 ', h('b', null, `${signed(-opp)}~${signed(opp)}`), h('small', null, ' (비공개)')),
+      h('span', { class: 'muted' }, `다음 라운드 기본 압력 ${signed(v.base.next)}`),
+      h('span', { class: 'gauge-key muted' }, h('i', { class: 'key-marker', 'aria-hidden': 'true' }), ' 내가 아는 값 ', h('i', { class: 'key-band', 'aria-hidden': 'true' }), ' 가능한 범위')));
 }
 
 function slotClick(app, v, zone, idx) {
@@ -3182,7 +3241,7 @@ const TUTORIALS = [
   {
     title: '통화정책',
     steps: [
-      '국면 게이지를 보세요. 마름모는 내가 아는 압력, 빗금은 상대가 바꿀 수 있는 범위입니다.',
+      '국면 게이지를 보세요. 아래 숫자 축의 마름모는 내가 아는 압력 합계, 빗금은 상대 압력까지 더했을 때 가능한 범위입니다. 흐리게 보이는 국면은 이번 라운드에 나올 수 없습니다.',
       '개발금융기관(완화 압력 +1)을 인수하고, 금 태환 주문(이번 라운드 압력 -2)을 사용해 마름모가 어떻게 움직이는지 비교하세요.',
     ],
     setup(engine) {
